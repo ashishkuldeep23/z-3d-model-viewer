@@ -1,0 +1,88 @@
+.model-viewer {
+    position: relative;
+    width: 100%;
+    /* height: 60vh; */
+    /* min-height: 320px; */
+    background: #000;
+    overflow: hidden;
+}
+
+.model-viewer canvas {
+    width: 100%;
+    height: 100%;
+    display: block;
+}
+
+.mv-ui {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+}
+
+.mv-error {
+    position: absolute;
+    top: 12px;
+    left: 12px;
+    background: rgba(0, 0, 0, 0.6);
+    color: #fff;
+    padding: 8px 10px;
+    border-radius: 6px;
+    pointer-events: auto;
+}
+
+.mv-loading {
+    position: absolute;
+    inset: 0;
+    display: grid;
+    place-items: center;
+    color: #fff;
+}
+
+.mv-loading-circle {
+    width: 84px;
+    height: 84px;
+    display: grid;
+    place-items: center;
+    border: 4px solid rgba(255, 255, 255, 0.18);
+    border-top-color: #fff;
+    border-radius: 50%;
+    background: rgba(0, 0, 0, 0.45);
+    animation: mv-spin 1s linear infinite;
+}
+
+.mv-loading-circle span {
+    font-size: 14px;
+    font-weight: 600;
+    animation: mv-spin 1s linear infinite reverse;
+}
+
+@keyframes mv-spin {
+    to {
+        transform: rotate(360deg);
+    }
+}
+
+/* .mv-controls {
+    position: absolute;
+    width: 100%;
+    right: 12px;
+    bottom: 12px;
+    pointer-events: auto;
+    display: flex;
+    flex-wrap: wrap;
+    padding: 0 20px;
+    margin-bottom: 0px;
+} */
+
+.mv-controls button {
+    background: rgba(255, 255, 255, 0.06);
+    color: #fff;
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    padding: 8px 10px;
+    border-radius: 6px;
+    cursor: pointer;
+}
+
+.mv-error {
+    background: rgba(160, 20, 20, 0.9);
+}

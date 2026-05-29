@@ -1,0 +1,349 @@
+import { useEffect, useRef, useState } from "react";
+import {
+   PerspectiveCamera,
+   Scene,
+   WebGLRenderer,
+   PMREMGenerator,
+   Mesh,
+   Object3D,
+   Color,
+   AmbientLight,
+   DirectionalLight,
+   Box3,
+   Vector3,
+} from "three";
+import { OrbitControls } from "three/examples/jsm/controls/OrbitControls";
+import { createGLTFLoader, loadGLTF, loadHDR } from "../utils/loaders";
+import type { ModelViewerProps } from "../types";
+import { useGPUDetection } from "../hooks/useGPUDetection";
+import "../styles/modelviewer.css";
+
+export default function ModelViewer({
+   modelUrl,
+   usdzUrl,
+   envUrl,
+   dracoDecoderPath = "/libs/draco/",
+   ktx2TranscoderPath = "/libs/basis/",
+   autoRotate: autoRotateProp = false,
+   className,
+}: ModelViewerProps) {
+   const containerRef = useRef<HTMLDivElement | null>(null);
+   const canvasRef = useRef<HTMLCanvasElement | null>(null);
+   const rendererRef = useRef<WebGLRenderer | null>(null);
+   const sceneRef = useRef<Scene | null>(null);
+   const cameraRef = useRef<PerspectiveCamera | null>(null);
+   const controlsRef = useRef<any | null>(null);
+   const mountedRef = useRef(true);
+   const [loading, setLoading] = useState(true);
+   const [progress, setProgress] = useState(0);
+   const [error, setError] = useState<string | null>(null);
+   const [autoRotate, setAutoRotate] = useState(autoRotateProp);
+   const [isFullscreen, setIsFullscreen] = useState(false);
+   const { tier } = useGPUDetection();
+
+   const handleResize = () => {
+      const container = containerRef.current;
+      const camera = cameraRef.current;
+      const renderer = rendererRef.current;
+      if (!container || !camera || !renderer) return;
+      camera.aspect = container.clientWidth / container.clientHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(container.clientWidth, container.clientHeight);
+   };
+
+   // Resize handling is attached after the container is mounted in useEffect.
+
+   useEffect(() => {
+      mountedRef.current = true;
+      const container = containerRef.current;
+      if (!container) return;
+
+      const canvas = document.createElement("canvas");
+      canvasRef.current = canvas;
+      container.appendChild(canvas);
+
+      const renderer = new WebGLRenderer({
+         canvas,
+         antialias: true,
+         alpha: true,
+      });
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+      renderer.setSize(container.clientWidth, container.clientHeight);
+      rendererRef.current = renderer;
+
+      const scene = new Scene();
+      scene.background = new Color(0x0);
+      sceneRef.current = scene;
+
+      const ambient = new AmbientLight(0xffffff, 1.2);
+      const directional = new DirectionalLight(0xffffff, 1.1);
+      directional.position.set(1, 2, 1);
+      directional.castShadow = false;
+      const fill = new DirectionalLight(0xfff7e8, 0.75);
+      fill.position.set(-1.5, 1.2, -1);
+      const backlight = new DirectionalLight(0xe0f0ff, 0.45);
+      backlight.position.set(0, 2.5, -2);
+      scene.add(ambient, directional, fill, backlight);
+
+      const camera = new PerspectiveCamera(
+         45,
+         container.clientWidth / container.clientHeight,
+         0.1,
+         1000,
+      );
+      camera.position.set(0, 1.2, 2.5);
+      cameraRef.current = camera;
+
+      const controls = new OrbitControls(camera, renderer.domElement);
+      controls.enableDamping = true;
+      controls.dampingFactor = 0.08;
+      controlsRef.current = controls;
+
+      // Adjust quality for low-end GPUs
+      if (tier && tier.toString().toLowerCase().includes("low")) {
+         renderer.setPixelRatio(1);
+         renderer.shadowMap.enabled = false;
+      }
+
+      let pmrem: PMREMGenerator | null = null;
+
+      const setupEnv = async () => {
+         if (!envUrl) return;
+         try {
+            pmrem = new PMREMGenerator(renderer);
+            pmrem.compileEquirectangularShader();
+            const tex = await loadHDR(envUrl);
+            const envMap = pmrem.fromEquirectangular(tex).texture;
+            scene.environment = envMap;
+            tex.dispose();
+         } catch (e) {
+            // ignore env load errors
+         }
+      };
+
+      let rafId: number | null = null;
+
+      const render = (_time: number) => {
+         if (!renderer || !scene || !cameraRef.current) return;
+         controls.update();
+         if (autoRotate) scene.rotation.y += 0.002;
+         renderer.render(scene, cameraRef.current);
+         rafId = requestAnimationFrame(render);
+      };
+
+      // WebGL context loss handling
+      const handleContextLost = (ev: Event) => {
+         ev.preventDefault();
+         setError("WebGL context lost");
+         if (rafId) cancelAnimationFrame(rafId);
+      };
+      const handleContextRestored = () => {
+         setError(null);
+         rafId = requestAnimationFrame(render);
+      };
+      renderer.domElement.addEventListener(
+         "webglcontextlost",
+         handleContextLost,
+         false,
+      );
+      renderer.domElement.addEventListener(
+         "webglcontextrestored",
+         handleContextRestored,
+         false,
+      );
+
+      window.addEventListener("resize", handleResize);
+      handleResize();
+
+      // Load model
+      (async () => {
+         try {
+            await setupEnv();
+            const loader = await createGLTFLoader({
+               dracoDecoderPath,
+               ktx2TranscoderPath,
+               renderer,
+            });
+
+            const gltf = await loadGLTF(loader, modelUrl, (event) => {
+               if (event.total > 0) {
+                  setProgress(Math.round((event.loaded / event.total) * 100));
+               }
+            });
+            setProgress(100);
+            if (!mountedRef.current) return;
+            const root = gltf.scene || gltf.scenes[0];
+            // center and frame the model
+            const box = new Box3().setFromObject(root as Object3D);
+            const center = new Vector3();
+            box.getCenter(center);
+            const size = box.getSize(new Vector3()).length();
+            if (size > 0) {
+               root.position.sub(center);
+               const distance = Math.max(
+                  size / (2 * Math.tan((Math.PI * camera.fov) / 360)),
+                  size /
+                     (2 * Math.tan((Math.PI * camera.fov) / 360)) /
+                     camera.aspect,
+               );
+               camera.position.set(
+                  center.x,
+                  center.y + size * 0.2,
+                  center.z + distance * 1.1,
+               );
+               controls.target.copy(center);
+               controls.update();
+            }
+            root.traverse((c: any) => {
+               if ((c as Mesh).isMesh) {
+                  const m = c as Mesh;
+                  m.castShadow = false;
+                  m.receiveShadow = false;
+               }
+            });
+            scene.add(root as Object3D);
+            setLoading(false);
+            rafId = requestAnimationFrame(render);
+         } catch (e: any) {
+            setError(e?.message || String(e));
+            setLoading(false);
+         }
+      })();
+
+      // cleanup
+      return () => {
+         mountedRef.current = false;
+         if (rafId) cancelAnimationFrame(rafId);
+         controls.dispose();
+         renderer.domElement.removeEventListener(
+            "webglcontextlost",
+            handleContextLost,
+         );
+         renderer.domElement.removeEventListener(
+            "webglcontextrestored",
+            handleContextRestored,
+         );
+         window.removeEventListener("resize", handleResize);
+         // dispose scene
+         scene.traverse((obj) => {
+            const anyObj = obj as any;
+            if (anyObj.geometry)
+               anyObj.geometry.dispose && anyObj.geometry.dispose();
+            if (anyObj.material) {
+               const mat = anyObj.material as any;
+               if (Array.isArray(mat))
+                  mat.forEach((m) => m.dispose && m.dispose());
+               else mat.dispose && mat.dispose();
+            }
+         });
+         if (scene.environment) {
+            // @ts-ignore
+            scene.environment.dispose && scene.environment.dispose();
+         }
+         renderer.forceContextLoss();
+         renderer.dispose();
+         if (pmrem) pmrem.dispose();
+         if (canvasRef.current && canvasRef.current.parentElement)
+            canvasRef.current.parentElement.removeChild(canvasRef.current);
+      };
+   }, [
+      modelUrl,
+      envUrl,
+      dracoDecoderPath,
+      ktx2TranscoderPath,
+      autoRotate,
+      tier,
+   ]);
+
+   const toggleFullscreen = async () => {
+      const el = containerRef.current;
+      if (!el) return;
+      if (!document.fullscreenElement) await el.requestFullscreen();
+      else await document.exitFullscreen();
+      setIsFullscreen(!!document.fullscreenElement);
+   };
+
+   const resetCamera = () => {
+      const cam = cameraRef.current;
+      const controls = controlsRef.current;
+      if (!cam || !controls) return;
+      cam.position.set(0, 1.2, 2.5);
+      controls.target.set(0, 1, 0);
+      controls.update();
+   };
+
+   const launchARAndroid = () => {
+      // open model URL expecting Scene Viewer support
+      window.location.href = modelUrl;
+   };
+
+   const launchARiOS = () => {
+      if (!usdzUrl) return;
+      const a = document.createElement("a");
+      a.setAttribute("rel", "ar");
+      a.href = usdzUrl;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+   };
+
+   return (
+      <div className=" relative w-full h-[80vh] md:h-[70vh] ">
+         <div
+            className={`model-viewer h-[80%]  ${className ?? ""}`}
+            ref={containerRef}>
+            <div className="mv-ui">
+               {loading && (
+                  <div
+                     className="mv-loading"
+                     role="status"
+                     aria-live="polite"
+                     aria-label={`Loading model ${progress}%`}>
+                     <div className="mv-loading-circle" aria-hidden="true">
+                        <span>{progress}%</span>
+                     </div>
+                  </div>
+               )}
+               {error && <div className="mv-error">Error: {error}</div>}
+               {/* <div className="mv-controls justify-between items-end ">
+                  <button
+                     onClick={() => setAutoRotate((s) => !s)}
+                     aria-pressed={autoRotate}>
+                     {autoRotate ? "Stop Rotate" : "Auto Rotate"}
+                  </button>
+                  <button onClick={resetCamera}>Reset Camera</button>
+                  <button onClick={toggleFullscreen}>
+                     {isFullscreen ? "Exit Fullscreen" : "Fullscreen"}
+                  </button>
+                  <button onClick={() => (window.location.href = modelUrl)}>
+                     Download GLB
+                  </button>
+                  {usdzUrl && (
+                     <button onClick={launchARiOS}>AR (iOS Quick Look)</button>
+                  )}
+                  <button onClick={launchARAndroid}>AR (Android)</button>
+               </div> */}
+            </div>
+         </div>
+
+         <div className=" mv-controls h-[20%] flex justify-between items-center flex-wrap px-2 mb-2  ">
+            <button
+               onClick={() => setAutoRotate((s) => !s)}
+               aria-pressed={autoRotate}>
+               {autoRotate ? "Stop Rotate" : "Auto Rotate"}
+            </button>
+            <button onClick={resetCamera}>Reset Camera</button>
+            <button onClick={toggleFullscreen}>
+               {isFullscreen ? "Exit Fullscreen" : "Fullscreen"}
+            </button>
+            <button onClick={() => (window.location.href = modelUrl)}>
+               Download GLB
+            </button>
+            {usdzUrl && (
+               <button onClick={launchARiOS}>AR (iOS Quick Look)</button>
+            )}
+            <button onClick={launchARAndroid}>AR (Android)</button>
+         </div>
+      </div>
+   );
+}
