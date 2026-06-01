@@ -272,17 +272,49 @@ export default function ModelViewer({
       controls.update();
    };
 
+   const getAbsoluteUrl = (url: string) => {
+      return new URL(url, window.location.href).href;
+   };
+
    const launchARAndroid = () => {
-      // open model URL expecting Scene Viewer support
-      window.location.href = modelUrl;
+      if (!modelUrl) {
+         setError("Android AR needs a valid GLB model URL.");
+         return;
+      }
+
+      const fileUrl = getAbsoluteUrl(modelUrl);
+      const fallbackUrl = encodeURIComponent(window.location.href);
+      const sceneViewerUrl =
+         `intent://arvr.google.com/scene-viewer/1.0?file=${encodeURIComponent(
+            fileUrl,
+         )}&mode=ar_preferred#Intent;` +
+         "scheme=https;" +
+         "package=com.google.android.googlequicksearchbox;" +
+         "action=android.intent.action.VIEW;" +
+         `S.browser_fallback_url=${fallbackUrl};end;`;
+
+      setError(null);
+      window.location.href = sceneViewerUrl;
    };
 
    const launchARiOS = () => {
-      if (!usdzUrl) return;
+      if (!usdzUrl) {
+         setError("iOS AR needs a valid USDZ model URL.");
+         return;
+      }
+
       const a = document.createElement("a");
-      a.setAttribute("rel", "ar");
-      a.href = usdzUrl;
+      const img = document.createElement("img");
+      a.rel = "ar";
+      a.href = getAbsoluteUrl(usdzUrl);
+      a.style.position = "fixed";
+      a.style.left = "-9999px";
+      a.style.width = "1px";
+      a.style.height = "1px";
+      img.alt = "";
+      a.appendChild(img);
       document.body.appendChild(a);
+      setError(null);
       a.click();
       a.remove();
    };
