@@ -290,7 +290,7 @@ export default function ModelViewer({
    return (
       <div className=" relative w-full h-[80vh] md:h-[70vh] ">
          <div
-            className={`model-viewer h-[80%]  ${className ?? ""}`}
+            className={`model-viewer h-[75%] sm:h-[80%]  ${className ?? ""}`}
             ref={containerRef}>
             <div className="mv-ui">
                {loading && (
@@ -326,7 +326,11 @@ export default function ModelViewer({
             </div>
          </div>
 
-         <div className=" mv-controls h-[20%] flex justify-between items-center flex-wrap px-2 mb-2  ">
+         <div className=" mv-controls h-[25%] sm:h-[20%] flex justify-between items-center flex-wrap px-2 mb-2  ">
+            {usdzUrl && (
+               <button onClick={launchARiOS}>AR (iOS Quick Look)</button>
+            )}
+            <button onClick={launchARAndroid}>AR (Android)</button>
             <button
                onClick={() => setAutoRotate((s) => !s)}
                aria-pressed={autoRotate}>
@@ -339,10 +343,6 @@ export default function ModelViewer({
             <button onClick={() => (window.location.href = modelUrl)}>
                Download GLB
             </button>
-            {usdzUrl && (
-               <button onClick={launchARiOS}>AR (iOS Quick Look)</button>
-            )}
-            <button onClick={launchARAndroid}>AR (Android)</button>
          </div>
       </div>
    );
