@@ -9,7 +9,7 @@ function App() {
 
    const model =
       "https://d1ubv1fp33ooxl.cloudfront.net/mayasabha_xr/models/1769759316597-Pizza_Basalt.glb";
-   const usdz = "/models/sample.usdz";
+   const usdz = "/models/ios.usdz";
    const env = "/hdr/studio_small_08_2k.hdr";
    const dracoDecoderPath =
       "https://www.gstatic.com/draco/versioned/decoders/1.5.6/";
