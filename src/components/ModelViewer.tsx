@@ -48,7 +48,7 @@ export default function ModelViewer({
    envUrl,
    dracoDecoderPath = "/libs/draco/",
    ktx2TranscoderPath = "/libs/basis/",
-   autoRotate: autoRotateProp = false,
+   autoRotate: autoRotateProp = true,
    className,
 }: ModelViewerProps) {
    const containerRef = useRef<HTMLDivElement | null>(null);
