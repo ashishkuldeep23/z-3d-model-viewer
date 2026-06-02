@@ -12,6 +12,8 @@ export async function createGLTFLoader(options?: {
   renderer?: WebGLRenderer
 }) {
   const loader = new GLTFLoader()
+  loader.setCrossOrigin("anonymous")
+  loader.setWithCredentials(false)
 
   const dracoPath =
     options?.dracoDecoderPath ||

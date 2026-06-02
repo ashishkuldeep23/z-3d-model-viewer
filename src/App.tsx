@@ -7,8 +7,13 @@ function App() {
    // const usdz = '/models/sample.usdz'
    // const env = '/hdr/studio_small_08_2k.hdr'
 
-   const model =
+   const remoteModelPath =
+      "/mayasabha_xr/models/1769759316597-Pizza_Basalt.glb";
+   const productionModelUrl =
       "https://d1ubv1fp33ooxl.cloudfront.net/mayasabha_xr/models/1769759316597-Pizza_Basalt.glb";
+   const model = import.meta.env.DEV
+      ? `/remote-models${remoteModelPath}`
+      : productionModelUrl;
    const usdz = "/models/ios.usdz";
    const env = "/hdr/studio_small_08_2k.hdr";
    const dracoDecoderPath =

@@ -20,6 +20,28 @@ import "../styles/modelviewer.css";
 
 const AR_LINK_CLEANUP_DELAY_MS = 1000;
 
+function getModelLoadErrorMessage(error: unknown, modelUrl: string) {
+   if (error instanceof Error && error.message.trim()) {
+      return error.message;
+   }
+
+   if (error instanceof ProgressEvent) {
+      const request = error.target as XMLHttpRequest | null;
+      const status = request?.status ?? 0;
+
+      if (status > 0) {
+         return `Model request failed with HTTP status ${status}.`;
+      }
+   }
+
+   const isRemoteModel = /^https?:\/\//i.test(modelUrl);
+   if (isRemoteModel) {
+      return "Model failed to load. The remote GLB may be blocked by CORS; configure the CDN to send Access-Control-Allow-Origin for this site.";
+   }
+
+   return "Model failed to load. Check that the GLB path exists and the file is valid.";
+}
+
 export default function ModelViewer({
    modelUrl,
    usdzUrl,
@@ -42,6 +64,11 @@ export default function ModelViewer({
    const [autoRotate, setAutoRotate] = useState(autoRotateProp);
    const [isFullscreen, setIsFullscreen] = useState(false);
    const { tier } = useGPUDetection();
+   const autoRotateRef = useRef(autoRotateProp);
+
+   useEffect(() => {
+      autoRotateRef.current = autoRotate;
+   }, [autoRotate]);
 
    const handleResize = () => {
       const container = containerRef.current;
@@ -128,7 +155,7 @@ export default function ModelViewer({
       const render = (_time: number) => {
          if (!renderer || !scene || !cameraRef.current) return;
          controls.update();
-         if (autoRotate) scene.rotation.y += 0.002;
+         if (autoRotateRef.current) scene.rotation.y += 0.002;
          renderer.render(scene, cameraRef.current);
          rafId = requestAnimationFrame(render);
       };
@@ -206,8 +233,8 @@ export default function ModelViewer({
             scene.add(root as Object3D);
             setLoading(false);
             rafId = requestAnimationFrame(render);
-         } catch (e: any) {
-            setError(e?.message || String(e));
+         } catch (e: unknown) {
+            setError(getModelLoadErrorMessage(e, modelUrl));
             setLoading(false);
          }
       })();
@@ -253,7 +280,6 @@ export default function ModelViewer({
       envUrl,
       dracoDecoderPath,
       ktx2TranscoderPath,
-      autoRotate,
       tier,
    ]);
 
