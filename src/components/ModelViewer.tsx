@@ -18,6 +18,8 @@ import type { ModelViewerProps } from "../types";
 import { useGPUDetection } from "../hooks/useGPUDetection";
 import "../styles/modelviewer.css";
 
+const AR_LINK_CLEANUP_DELAY_MS = 1000;
+
 export default function ModelViewer({
    modelUrl,
    usdzUrl,
@@ -276,6 +278,16 @@ export default function ModelViewer({
       return new URL(url, window.location.href).href;
    };
 
+   const isIOSDevice = () => {
+      const userAgent = window.navigator.userAgent;
+      const platform = window.navigator.platform;
+
+      return (
+         /iPad|iPhone|iPod/.test(userAgent) ||
+         (platform === "MacIntel" && window.navigator.maxTouchPoints > 1)
+      );
+   };
+
    const launchARAndroid = () => {
       if (!modelUrl) {
          setError("Android AR needs a valid GLB model URL.");
@@ -303,20 +315,36 @@ export default function ModelViewer({
          return;
       }
 
-      const a = document.createElement("a");
-      const img = document.createElement("img");
-      a.rel = "ar";
-      a.href = getAbsoluteUrl(usdzUrl);
-      a.style.position = "fixed";
-      a.style.left = "-9999px";
-      a.style.width = "1px";
-      a.style.height = "1px";
-      img.alt = "";
-      a.appendChild(img);
-      document.body.appendChild(a);
+      const usdzAbsoluteUrl = getAbsoluteUrl(usdzUrl);
+
+      if (!isIOSDevice()) {
+         setError("iOS Quick Look AR is only available on iPhone or iPad.");
+         window.open(usdzAbsoluteUrl, "_blank", "noopener,noreferrer");
+         return;
+      }
+
+      const arLink = document.createElement("a");
+      const previewImage = document.createElement("img");
+
+      arLink.rel = "ar";
+      arLink.href = usdzAbsoluteUrl;
+      arLink.setAttribute("aria-label", "Open model in iOS AR Quick Look");
+      arLink.style.position = "fixed";
+      arLink.style.left = "-10000px";
+      arLink.style.bottom = "0";
+      arLink.style.width = "1px";
+      arLink.style.height = "1px";
+
+      previewImage.alt = "";
+      arLink.appendChild(previewImage);
+      document.body.appendChild(arLink);
+
       setError(null);
-      a.click();
-      a.remove();
+      arLink.click();
+
+      window.setTimeout(() => {
+         arLink.remove();
+      }, AR_LINK_CLEANUP_DELAY_MS);
    };
 
    return (
